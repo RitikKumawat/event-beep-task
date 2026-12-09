@@ -1,5 +1,6 @@
 """Tiny job feed for freshers. Read data/jobs.json, clean it, and filter it."""
 import json, re
+from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
 CITY_ALIASES = {"bangalore": "Bengaluru", "gurgaon": "Gurugram", "delhi": "New Delhi", "navi mumbai": "Mumbai"}
 
@@ -8,7 +9,7 @@ def load(path="data/jobs.json"):
         return json.load(f)
 
 def normalize_city(city):
-    c = city.strip()
+    c = city.strip().lower()
     return CITY_ALIASES.get(c, c.title())
 
 def min_years(experience):
@@ -17,18 +18,35 @@ def min_years(experience):
     if "fresher" in e or "intern" in e:
         return 0
     nums = re.findall(r"\d+", e)
-    return int(nums[-1]) if nums else None
+    return min(map(int, nums)) if nums else None
 
 def is_fresher(job):
     """A post is for freshers if it accepts 0 or 1 years."""
     y = min_years(job["experience"])
     return y is not None and y <= 1
 
+def normalize_url(url):
+    parsed = urlsplit(url)
+
+    params = [
+        (key, value)
+        for key, value in parse_qsl(parsed.query)
+        if not key.lower().startswith("utm_")
+    ]
+
+    return urlunsplit((
+        parsed.scheme.lower(),
+        parsed.netloc.lower(),
+        parsed.path,
+        urlencode(params),
+        ""
+    ))
+
 def dedupe(jobs):
     """Remove the same post listed twice (same company + title + city)."""
     seen, out = set(), []
     for j in jobs:
-        k = (j["company"], j["title"], j["city"])
+        k = (j["company"].strip().lower(), j["title"].strip().lower(), j["city"].strip().lower(), normalize_url(j["url"]))
         if k not in seen:
             seen.add(k)
             out.append(j)
